@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smart-scheduling"
+version = "0.1.0"
+description = "工业制造业智能排产多 Agent 协作系统（零三方依赖，标准库实现）"
+readme = "README.md"
+requires-python = ">=3.10"
+# 核心运行时零三方依赖：仅使用 Python 标准库
+dependencies = []
+license = { text = "MIT" }
+
+[project.optional-dependencies]
+# PostgreSQL 后端（可选，生产高可用部署时使用）
+postgres = ["psycopg[binary]>=3.1"]
+# 开发 / 测试工具（可选）
+dev = ["pytest>=7"]
+
+[tool.setuptools]
+py-modules = ["api", "catalog", "config", "dashboard", "db", "eventlog",
+              "generator", "http_util", "orchestrator", "run", "simclock"]
+packages = ["app", "agents", "systems"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

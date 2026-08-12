@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smart-scheduling-common
+  namespace: smart-scheduling
+data:
+  APP_ENV: "prod"
+  APP_NAME: "smart-scheduling"
+  BIND_HOST: "0.0.0.0"
+  DB_BACKEND: "sqlite"
+  SQLITE_DIR: "/data"
+  AUTH_ENABLED: "true"
+  CORS_ORIGINS: "https://scheduling.example.com"
+  DATA_SOURCE: "simulator"
+  # 演示用：模拟器开启数据生成；对接真实系统时置 false 并设 DATA_SOURCE=rest
+  SIM_ENABLED: "true"
+  METRICS_ENABLED: "true"
+  SCHED_LOOP_INTERVAL_S: "3"
+  SCHED_FROZEN_WINDOW_MIN: "30"
+  SCHED_MATERIAL_POLICY: "warn"
+  LOG_FORMAT: "json"
+  LOG_LEVEL: "info"
+---
+# 仅在「角色化拆分」部署且三系统位于独立 Pod 时启用：
+# 让编排器指向集群内服务。合并单 Pod 部署（--role all）无需此项。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smart-scheduling-upstream
+  namespace: smart-scheduling
+data:
+  ERP_URL: "http://ss-erp:5101"
+  WMS_URL: "http://ss-wms:5102"
+  MES_URL: "http://ss-mes:5103"

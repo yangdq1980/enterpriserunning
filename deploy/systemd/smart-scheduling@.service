@@ -1,0 +1,32 @@
+# 实例化单元：以角色名启动对应进程
+#   systemctl enable --now smart-scheduling@erp
+#   systemctl enable --now smart-scheduling@wms
+#   systemctl enable --now smart-scheduling@mes
+#   systemctl enable --now smart-scheduling@orchestrator
+# 单机演示可仅启用：smart-scheduling@all
+[Unit]
+Description=智能排产协作系统 (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=smart
+Group=smart
+WorkingDirectory=/opt/smart-scheduling
+ExecStart=/opt/smart-scheduling/venv/bin/python run.py --role %i
+EnvironmentFile=/etc/smart-scheduling/%i.env
+# 优雅停机：转发 SIGTERM，进程内已安装信号处理做连接排空后退出
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=3
+# 进程隔离
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/smart-scheduling/data /tmp
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

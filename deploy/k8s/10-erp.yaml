@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ss-erp
+  namespace: smart-scheduling
+  labels: { app: ss-erp, role: erp }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ss-erp }
+  template:
+    metadata:
+      labels: { app: ss-erp, role: erp }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: erp
+          image: smart-scheduling:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "run.py", "--role", "erp"]
+          envFrom:
+            - configMapRef: { name: smart-scheduling-common }
+            - secretRef: { name: smart-scheduling-secrets }
+          ports:
+            - { containerPort: 5101, name: http }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 5101 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 5101 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        # SQLite 为单文件库，每 Pod 独立卷；生产建议 DB_BACKEND=postgres 共享库
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ss-erp
+  namespace: smart-scheduling
+spec:
+  selector: { app: ss-erp }
+  ports:
+    - { port: 5101, targetPort: 5101, name: http }
+  type: ClusterIP

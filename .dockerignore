@@ -1,0 +1,31 @@
+# 版本控制忽略项
+__pycache__/
+*.py[cod]
+*.pyc
+
+# 本地数据与运行时产物（生产数据由挂载卷/外部数据库提供）
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# 本地环境配置（含密钥，切勿入库）
+.env
+.env.*
+!.env.example
+
+# 测试与覆盖率产物
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# 编辑器 / OS
+.vscode/
+.idea/
+.DS_Store
+
+# 构建产物
+dist/
+build/
+*.egg-info/

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, dev]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置 Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: 语法编译检查（零依赖内核）
+        run: |
+          python -m compileall -q app run.py
+          echo "compile OK"
+
+      - name: 启动期配置校验
+        run: |
+          python -m app.cli config
+          APP_ENV=prod AUTH_ENABLED=true \
+          API_KEYS="rk:reader,wk:writer,ak:admin" \
+          CORS_ORIGINS="https://x.example.com" \
+          SIM_ENABLED=false DATA_SOURCE=rest \
+          UPSTREAM_ERP_URL="http://erp:5101" \
+          UPSTREAM_WMS_URL="http://wms:5102" \
+          UPSTREAM_MES_URL="http://mes:5103" \
+            python -m app.cli check-db
+
+      - name: 单元与冒烟测试
+        run: |
+          python -m pip install --quiet pytest
+          python -m pytest -q tests/
+
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: build-test
+    steps:
+      - uses: actions/checkout@v4
+      - name: 构建镜像（不推送）
+        run: docker build -t smart-scheduling:ci .

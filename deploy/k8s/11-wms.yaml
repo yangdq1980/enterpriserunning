@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ss-wms
+  namespace: smart-scheduling
+  labels: { app: ss-wms, role: wms }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ss-wms }
+  template:
+    metadata:
+      labels: { app: ss-wms, role: wms }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: wms
+          image: smart-scheduling:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "run.py", "--role", "wms"]
+          envFrom:
+            - configMapRef: { name: smart-scheduling-common }
+            - secretRef: { name: smart-scheduling-secrets }
+          ports:
+            - { containerPort: 5102, name: http }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 5102 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 5102 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ss-wms
+  namespace: smart-scheduling
+spec:
+  selector: { app: ss-wms }
+  ports:
+    - { port: 5102, targetPort: 5102, name: http }
+  type: ClusterIP

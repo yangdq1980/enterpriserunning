@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ss-orchestrator
+  namespace: smart-scheduling
+  labels: { app: ss-orchestrator, role: orchestrator }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ss-orchestrator }
+  template:
+    metadata:
+      labels: { app: ss-orchestrator, role: orchestrator }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: orchestrator
+          image: smart-scheduling:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "run.py", "--role", "orchestrator"]
+          envFrom:
+            - configMapRef: { name: smart-scheduling-common }
+            - configMapRef: { name: smart-scheduling-upstream }
+            - secretRef: { name: smart-scheduling-secrets }
+          ports:
+            - { containerPort: 5000, name: http }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 5000 }
+            initialDelaySeconds: 8
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 5000 }
+            initialDelaySeconds: 12
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { cpu: 1000m, memory: 512Mi }
+      # 编排器不持有业务数据，无需持久卷（状态在 MES/ERP/WMS 与 plan_versions 中）
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ss-orchestrator
+  namespace: smart-scheduling
+spec:
+  selector: { app: ss-orchestrator }
+  ports:
+    - { port: 5000, targetPort: 5000, name: http }
+  type: ClusterIP

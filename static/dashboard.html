@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能排产协作看板</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --panel:#ffffff; --ink:#1f2937; --muted:#6b7280;
+    --line:#e5e7eb; --blue:#2563eb; --green:#10b981; --amber:#f59e0b;
+    --red:#ef4444; --gray:#9ca3af; --accent:#1d4ed8;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+       background:var(--bg);color:var(--ink);font-size:13px;}
+  header{background:linear-gradient(90deg,#1e3a8a,#2563eb);color:#fff;padding:12px 20px;
+         display:flex;align-items:center;justify-content:space-between;}
+  header h1{font-size:16px;margin:0;font-weight:600;}
+  .clock{font-variant-numeric:tabular-nums;font-size:14px;opacity:.95;}
+  .wrap{display:grid;grid-template-columns:300px 1fr 340px;gap:12px;padding:12px;}
+  .col{display:flex;flex-direction:column;gap:12px;}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;}
+  .panel h2{font-size:13px;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line);
+            color:var(--accent);font-weight:600;display:flex;justify-content:space-between;align-items:center;}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:12px;}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;}
+  .kpi .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .kpi .l{color:var(--muted);font-size:11px;margin-top:2px;}
+  .machine{display:flex;align-items:center;justify-content:space-between;
+           border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;}
+  .machine .nm{font-weight:600;}
+  .machine .ty{color:var(--muted);font-size:11px;}
+  .badge{font-size:11px;padding:2px 8px;border-radius:999px;color:#fff;}
+  .b-idle{background:var(--gray);} .b-busy{background:var(--blue);}
+  .b-maintenance{background:var(--amber);} .b-breakdown{background:var(--red);}
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);}
+  th{color:var(--muted);font-weight:600;}
+  .pill{font-size:11px;padding:1px 7px;border-radius:999px;background:#eef2ff;color:var(--accent);}
+  .pill.hi{background:#fee2e2;color:#b91c1c;}
+  /* gantt */
+  .gantt{overflow-x:auto;}
+  .lane{display:flex;align-items:center;margin-bottom:6px;}
+  .lane .lbl{width:70px;flex:none;font-size:11px;color:var(--muted);}
+  .track{position:relative;flex:1;height:26px;background:#f8fafc;border:1px solid var(--line);border-radius:6px;}
+  .bar{position:absolute;top:3px;height:20px;border-radius:4px;color:#fff;font-size:10px;
+       display:flex;align-items:center;padding:0 4px;overflow:hidden;white-space:nowrap;}
+  .b-planned{background:var(--blue);} .b-running{background:var(--green);}
+  .b-done{background:#9ca3af;} .nowline{position:absolute;top:0;bottom:0;width:2px;background:var(--red);}
+  .axis{position:relative;height:16px;margin-left:70px;color:var(--muted);font-size:10px;}
+  .axis span{position:absolute;}
+  .plan{display:flex;gap:8px;flex-wrap:wrap;}
+  .pcard{flex:1;min-width:150px;border:1px solid var(--line);border-radius:8px;padding:8px;}
+  .pcard.chosen{border:2px solid var(--accent);background:#eff6ff;}
+  .pcard .nm{font-weight:600;} .pcard .sc{float:right;font-weight:700;color:var(--accent);}
+  .pcard small{color:var(--muted);}
+  .rationale{background:#f8fafc;border-left:3px solid var(--accent);padding:8px 10px;
+             border-radius:4px;color:#374151;line-height:1.5;}
+  .events{max-height:200px;overflow:auto;}
+  .ev{font-size:11px;padding:3px 0;border-bottom:1px dashed var(--line);color:#374151;}
+  .ev .k{display:inline-block;width:54px;color:var(--muted);}
+  .ev .t{color:var(--muted);margin-left:6px;font-variant-numeric:tabular-nums;}
+  form{display:grid;gap:6px;}
+  form input,form select{width:100%;padding:6px;border:1px solid var(--line);border-radius:6px;}
+  .btn{background:var(--accent);color:#fff;border:none;padding:7px;border-radius:6px;cursor:pointer;font-size:12px;}
+  .btn.sec{background:#e5e7eb;color:#374151;}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;
+         padding:8px 16px;border-radius:8px;opacity:0;transition:.3s;pointer-events:none;}
+  .toast.show{opacity:.95;}
+  .legend span{margin-right:10px;font-size:11px;color:var(--muted);}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:3px;vertical-align:middle;}
+</style>
+</head>
+<body>
+<header>
+  <h1>工业制造业 · 智能排产协作看板</h1>
+  <div class="clock">仿真时间 <span id="clock">--:--</span></div>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="wrap">
+  <div class="col">
+    <div class="panel">
+      <h2>设备状态 <span id="mcount" class="pill"></span></h2>
+      <div id="machines"></div>
+    </div>
+    <div class="panel">
+      <h2>订单队列 <span id="ocount" class="pill"></span></h2>
+      <div id="orders"></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="panel">
+      <h2>排产甘特图（实时）
+        <span class="legend">
+          <span><i class="dot" style="background:#2563eb"></i>计划</span>
+          <span><i class="dot" style="background:#10b981"></i>在产</span>
+          <span><i class="dot" style="background:#9ca3af"></i>完成</span>
+          <span><i class="dot" style="background:#ef4444"></i>当前</span>
+        </span>
+      </h2>
+      <div class="gantt">
+        <div id="axis" class="axis"></div>
+        <div id="gantt"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>多方案对比与审核决策</h2>
+      <div id="plans" class="plan"></div>
+      <div style="margin-top:10px" id="rationale" class="rationale"></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="panel">
+      <h2>插单 / 新单</h2>
+      <form id="orderForm">
+        <select id="f_product"></select>
+        <input id="f_qty" type="number" min="1" value="120" placeholder="数量">
+        <select id="f_priority">
+          <option value="5">特急(5)</option><option value="4">高(4)</option>
+          <option value="3" selected>中(3)</option>
+          <option value="2">中低(2)</option><option value="1">低(1)</option>
+        </select>
+        <input id="f_due" type="number" min="0" placeholder="交付期(距现在仿真分钟,可选)">
+        <button class="btn" type="submit">提交插单</button>
+        <button class="btn sec" type="button" id="btnReschedule">强制重排</button>
+      </form>
+    </div>
+    <div class="panel">
+      <h2>动态事件流</h2>
+      <div id="events" class="events"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const PNAME = {};
+let last = null;
+
+function fmtSim(min){
+  min = Math.round(Number(min||0));
+  const days = Math.floor(min/1440);
+  const rem = ((min%1440)+1440)%1440;
+  const h = Math.floor(rem/60), m = rem%60;
+  const hh = String(h).padStart(2,'0'), mm = String(m).padStart(2,'0');
+  return days>0 ? `D${days+1} ${hh}:${mm}` : `${hh}:${mm}`;
+}
+function nowStr(){ const d=new Date(); return d.toLocaleTimeString(); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg;
+  t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2200); }
+
+function buildProductOptions(products){
+  const sel=document.getElementById('f_product');
+  if(sel.options.length>1) return;
+  for(const id in products){ const p=products[id];
+    PNAME[id]=p.name;
+    const o=document.createElement('option'); o.value=id; o.textContent=`${p.name} (${p.sku||''})`;
+    sel.appendChild(o); }
+}
+
+function renderKPIs(s){
+  const dc=s.decision;
+  const k=s.schedule_kpis || (dc&&dc.chosen_plan?dc.chosen_plan.kpis:null);
+  const sc=s.order_status_count||{};
+  const cards=[
+    ['待排产', s.pending_count||0],
+    ['在产', sc.in_production||0],
+    ['已完成', sc.done||0],
+    ['已排程', sc.scheduled||0],
+    ['准交率', k? (k.on_time_rate*100).toFixed(0)+'%':'-'],
+    ['设备利用率', k? (k.utilization*100).toFixed(0)+'%':'-'],
+    ['缺料次数', k? k.shortages:'-'],
+    ['总工期(分)', k? k.makespan:'-'],
+  ];
+  document.getElementById('kpis').innerHTML = cards.map(c=>
+    `<div class="kpi"><div class="v">${c[1]}</div><div class="l">${c[0]}</div></div>`).join('');
+}
+
+function statusBadge(st){
+  const m={idle:['空闲','b-idle'],busy:['运行','b-busy'],maintenance:['维护','b-maintenance'],breakdown:['故障','b-breakdown']};
+  const [txt,cls]=m[st]||[st,'b-idle'];
+  return `<span class="badge ${cls}">${txt}</span>`;
+}
+function renderMachines(s){
+  const cur={};
+  (s.work_orders||[]).forEach(w=>{ if(w.status==='running') cur[w.machine_id]=w; });
+  document.getElementById('machines').innerHTML=(s.machines||[]).map(m=>{
+    const w=cur[m.id];
+    const wo=w?`工单#${w.id} ${PNAME[w.product_id]||''}`:'—';
+    return `<div class="machine"><div><div class="nm">${m.name}</div>
+      <div class="ty">${m.mtype} · ${wo}</div></div>${statusBadge(m.status)}</div>`;
+  }).join('');
+  document.getElementById('mcount').textContent=(s.machines||[]).length+'台';
+}
+
+function renderOrders(s){
+  const rows=(s.orders||[]).slice(0,40).map(o=>{
+    const st={pending:'待排',scheduled:'已排',in_production:'在产',done:'完成',cancelled:'取消'}[o.status]||o.status;
+    const pr=o.priority>=4?'<span class="pill hi">'+o.priority+'</span>':`<span class="pill">${o.priority}</span>`;
+    return `<tr><td>#${o.id}</td><td>${PNAME[o.product_id]||o.product_id}</td>
+      <td>${o.qty}</td><td>${pr}</td><td>${fmtSim(o.due_date)}</td><td>${st}</td></tr>`;
+  }).join('');
+  document.getElementById('orders').innerHTML=
+    `<table><th>#</th><th>产品</th><th>数量</th><th>优先</th><th>交期</th><th>状态</th>${rows}</table>`;
+  const sc=s.order_status_count||{};
+  document.getElementById('ocount').textContent=Object.values(sc).reduce((a,b)=>a+b,0)+'单';
+}
+
+function renderGantt(s){
+  const wos=(s.work_orders||[]).filter(w=>w.status!=='cancelled');
+  let minT=Math.min(s.sim_now, ...wos.map(w=>w.start_min));
+  let maxT=Math.max(s.sim_now, ...wos.map(w=>w.end_min));
+  if(!isFinite(minT)) minT=s.sim_now; if(!isFinite(maxT)||maxT<=minT) maxT=minT+60;
+  const pad=(maxT-minT)*0.05; minT-=pad; maxT+=pad;
+  const span=maxT-minT;
+  const machines=s.machines||[];
+  document.getElementById('gantt').innerHTML=machines.map(m=>{
+    const bars=wos.filter(w=>w.machine_id===m.id).map(w=>{
+      const left=(w.start_min-minT)/span*100, width=Math.max((w.end_min-w.start_min)/span*100,1.5);
+      const cls=w.status==='running'?'b-running':w.status==='done'?'b-done':'b-planned';
+      return `<div class="bar ${cls}" style="left:${left}%;width:${width}%" title="#${w.id} ${PNAME[w.product_id]||''}">#${w.id}</div>`;
+    }).join('');
+    const nowpos=(s.sim_now-minT)/span*100;
+    return `<div class="lane"><div class="lbl">${m.name}</div>
+      <div class="track">${bars}<div class="nowline" style="left:${nowpos}%"></div></div></div>`;
+  }).join('');
+  // axis
+  const ticks=6, ax=[];
+  for(let i=0;i<=ticks;i++){ const t=minT+span*i/ticks;
+    ax.push(`<span style="left:${i/ticks*100}%">${fmtSim(t)}</span>`); }
+  document.getElementById('axis').innerHTML=ax.join('');
+}
+
+function renderPlans(s){
+  const dc=s.decision;
+  if(!dc){ document.getElementById('plans').innerHTML='<small>暂无方案（等待首次排产…）</small>';
+    document.getElementById('rationale').textContent=''; return; }
+  const cards=dc.candidates.map(c=>{
+    const k=c.kpis;
+    const chosen=c.strategy===dc.chosen_strategy?'chosen':'';
+    return `<div class="pcard ${chosen}"><div><span class="nm">${c.strategy}</span>
+      <span class="sc">${c.score}</span></div>
+      <small>准交 ${(k.on_time_rate*100).toFixed(0)}% · 利用率 ${(k.utilization*100).toFixed(0)}%<br>
+      缺料 ${k.shortages} · 工期 ${k.makespan}分 · ${k.orders}单</small></div>`;
+  }).join('');
+  document.getElementById('plans').innerHTML=cards;
+  document.getElementById('rationale').textContent=dc.rationale||'';
+}
+
+function renderEvents(s){
+  document.getElementById('events').innerHTML=(s.events||[]).map(e=>
+    `<div class="ev"><span class="k">${e.kind}</span>${e.msg}<span class="t">${nowStr()}</span></div>`).join('');
+}
+
+async function poll(){
+  try{
+    const r=await fetch('/api/state'); const s=await r.json();
+    if(s.booting){ return; }
+    last=s;
+    document.getElementById('clock').textContent=s.sim_now_str||fmtSim(s.sim_now);
+    buildProductOptions(s.products||{});
+    renderKPIs(s); renderMachines(s); renderOrders(s); renderGantt(s); renderPlans(s); renderEvents(s);
+  }catch(e){ /* ignore */ }
+}
+
+document.getElementById('orderForm').addEventListener('submit',async(e)=>{
+  e.preventDefault();
+  const product_id=document.getElementById('f_product').value;
+  const qty=document.getElementById('f_qty').value;
+  const priority=document.getElementById('f_priority').value;
+  const due=document.getElementById('f_due').value;
+  const body={product_id:Number(product_id),qty:Number(qty),priority:Number(priority)};
+  if(due) body.due_date = (last?last.sim_now:0) + Number(due);
+  const r=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)});
+  const j=await r.json();
+  toast(j.order?`已插单 #${j.order.id}`:'插单失败');
+});
+document.getElementById('btnReschedule').addEventListener('click',async()=>{
+  await fetch('/api/reschedule',{method:'POST'}); toast('已触发强制重排');
+});
+
+poll(); setInterval(poll,1500);
+</script>
+</body>
+</html>

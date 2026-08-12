@@ -1,0 +1,96 @@
+# 智能排产协作系统 · 容器编排
+#
+# 采用「角色化拆分」部署：erp / wms / mes 各自独立服务与容器，
+# orchestrator 通过 ERP_URL/WMS_URL/MES_URL 指向它们。
+# 生产环境建议替换为外部托管数据库（DB_BACKEND=postgres）与真实企业系统（DATA_SOURCE=rest）。
+#
+# 启动：  docker compose up -d
+# 看板：  http://localhost:5000
+#
+# 注意：下方 API_KEYS / 各密钥为占位示例，生产请通过 .env 或 secrets 注入，
+# 切勿将真实密钥提交进仓库（见 .gitignore）。
+
+services:
+  erp:
+    build: .
+    command: ["--role", "erp"]
+    environment: &common-env
+      APP_ENV: ${APP_ENV:-prod}
+      APP_NAME: smart-scheduling
+      BIND_HOST: "0.0.0.0"
+      DB_BACKEND: ${DB_BACKEND:-sqlite}
+      SQLITE_DIR: /data
+      AUTH_ENABLED: "true"
+      API_KEYS: "${API_KEYS:-reader-key:reader,writer-key:writer,admin-key:admin}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:5000}"
+      DATA_SOURCE: ${DATA_SOURCE:-simulator}
+      SIM_ENABLED: "false"
+      METRICS_ENABLED: "true"
+    volumes:
+      - sched-data:/data
+    ports:
+      - "5101:5101"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5101/readyz').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  wms:
+    build: .
+    command: ["--role", "wms"]
+    environment: *common-env
+    volumes:
+      - sched-data:/data
+    ports:
+      - "5102:5102"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5102/readyz').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  mes:
+    build: .
+    command: ["--role", "mes"]
+    environment: *common-env
+    volumes:
+      - sched-data:/data
+    ports:
+      - "5103:5103"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5103/readyz').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  orchestrator:
+    build: .
+    command: ["--role", "orchestrator"]
+    depends_on:
+      - erp
+      - wms
+      - mes
+    environment:
+      <<: *common-env
+      # 指向同网络内的三套系统（容器名即主机名）
+      ERP_URL: "http://erp:5101"
+      WMS_URL: "http://wms:5102"
+      MES_URL: "http://mes:5103"
+      DATA_SOURCE: ${DATA_SOURCE:-simulator}
+      SIM_ENABLED: "true"
+    ports:
+      - "5000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/readyz').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  sched-data:
+    driver: local

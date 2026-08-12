@@ -1,0 +1,34 @@
+# 运行时数据与数据库（SQLite 文件由迁移自动生成，不入库）
+data/
+data_run/
+data_run2/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 日志与本地产物
+*.log
+.env
+.env.local
+
+# 编辑器 / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 构建产物
+build/
+dist/
+*.egg-info/
+
+# 本地助手工作区（含记忆文件，不入库）
+.workbuddy/
